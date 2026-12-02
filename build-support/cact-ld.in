@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+#
+# cact-ld — the CactOS linker wrapper for the libxkbcommon port.
+#
+# clang is told `-fuse-ld=<this>` (through the cross file's link args), so every
+# link clang performs — libxkbcommon.so *and* Meson's little compile+link probes
+# — goes through here.  For a shared object the wrapper supplies the two things
+# CactOS needs and libxkbcommon does not:
+#
+#   * a fixed link-time base (0x30000000), injected as a generated linker script
+#     (the loader maps every image at its link-time address — see CactLibc
+#     ldso/ldso.h);
+#   * a non-versioned soname (cactfs carries no symlinks, and ld.so resolves the
+#     exact DT_NEEDED name).
+#
+# It also drops upstream's `--version-script`: CactOS's loader does no symbol
+# versioning, and the public API is already split from the internals by
+# `gnu_symbol_visibility: hidden`, so the map is redundant here.  Dropping it
+# keeps .gnu.version* sections out of the image entirely (my linker script names
+# no such section, so they would otherwise be orphans outside the PT_LOAD span).
+#
+# It drops clang's host library search paths and the -lm/-lpthread family too:
+# CactOS folds those into clibc.so, which the link passes by path.
+#
+# A link that is not libxkbcommon (a Meson probe executable) gets `-e main`
+# instead, because -nostdlib also drops the C runtime entry point.
+#
+# Regenerate with the port's configure.sh (absolute paths substituted below).
+set -eu
+
+LD=@LD@
+SCRIPT_IN=@SCRIPT_IN@
+
+argv=("$@")
+n=${#argv[@]}
+kept=()
+out=""
+shared=0
+
+i=0
+while [ "$i" -lt "$n" ]; do
+  a=${argv[$i]:-}
+  case "$a" in
+    -o)
+      out=${argv[$((i + 1))]:-}
+      kept+=("$a" "$out")
+      i=$((i + 2))
+      continue
+      ;;
+    -shared)
+      shared=1
+      ;;
+    -soname | -h)
+      i=$((i + 2))          # drop the versioned soname clang passes
+      continue
+      ;;
+    -soname=* | -h=*)
+      i=$((i + 1))
+      continue
+      ;;
+    --version-script)
+      i=$((i + 2))          # no symbol versioning on CactOS (see above)
+      continue
+      ;;
+    --version-script=*)
+      i=$((i + 1))
+      continue
+      ;;
+    -L)
+      p=${argv[$((i + 1))]:-}
+      case "$p" in
+        /usr* | /lib* | /etc*) i=$((i + 2)); continue ;;
+        *) kept+=("$a" "$p"); i=$((i + 2)); continue ;;
+      esac
+      ;;
+    -L*)
+      p=${a#-L}
+      case "$p" in /usr* | /lib* | /etc*) i=$((i + 1)); continue ;; esac
+      ;;
+    -lm | -lpthread | -ldl | -lrt | -lutil | -lc)
+      i=$((i + 1))          # provided by clibc.so, passed by path
+      continue
+      ;;
+  esac
+  kept+=("$a")
+  i=$((i + 1))
+done
+
+base=${out##*/}
+addr=""
+soname=""
+case "$base" in
+  libxkbcommon.so*) addr=0x30000000; soname=libxkbcommon.so ;;
+esac
+
+if [ -n "$addr" ]; then
+  ldscript=${TMPDIR:-/tmp}/cact-ld-$base.ld
+  sed "s/@base@/$addr/" "$SCRIPT_IN" > "$ldscript"
+  exec "$LD" ${kept[@]+"${kept[@]}"} -T "$ldscript" "-soname=$soname"
+fi
+
+if [ "$shared" = 1 ]; then
+  exec "$LD" ${kept[@]+"${kept[@]}"}
+fi
+exec "$LD" ${kept[@]+"${kept[@]}"} -e main

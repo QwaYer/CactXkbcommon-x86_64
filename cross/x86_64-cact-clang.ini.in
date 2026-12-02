@@ -1,0 +1,34 @@
+# Meson cross file for CactOS userspace (x86_64, freestanding) — TEMPLATE.
+#
+# This is a .in template: libxkbcommon's build needs the CactLibc path, and a
+# Meson machine file has no way to compute a path relative to itself, so
+# configure.sh substitutes it and writes cross/x86_64-cact-clang.ini
+# (generated, not committed).  Run ./configure.sh rather than meson directly.
+
+[binaries]
+c = 'clang'
+ar = 'ar'
+strip = 'strip'
+objcopy = 'objcopy'
+pkg-config = 'pkg-config'
+
+[built-in options]
+# The port's compile discipline: freestanding, no host C library headers
+# (-nostdlibinc), so a header CactLibc lacks is a hard error rather than a
+# silent grab of the host's.
+c_args = ['-m64', '-ffreestanding', '-fno-stack-protector', '-nostdlibinc', '-D__CACT__', '-isystem', '@CACTLIBC_INC@']
+# Honest link probes and the fixed-base shared object.  clang links every probe
+# *and* libxkbcommon.so through build-support/cact-ld (see the wrapper's
+# header): a probe gets -e main, the real image gets its base 0x30000000 and an
+# unversioned soname.  -nostdlib keeps the host libc out; clibc.so is passed by
+# path.
+c_link_args = ['-nostdlib', '-fuse-ld=@CACT_LD@', '@CACTLIBC_SO@']
+
+[host_machine]
+# 'linux' so libxkbcommon's POSIX probes (unistd.h, dirent.h, sys/mman.h, the
+# function probes) answer as on Linux; the host libc still stays out through
+# -nostdlibinc and the explicit -isystem path.
+system = 'linux'
+cpu_family = 'x86_64'
+cpu = 'x86_64'
+endian = 'little'

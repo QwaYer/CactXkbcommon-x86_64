@@ -1,0 +1,4 @@
+name: libxkbcommon
+version: 1.13.2
+arch: x86_64
+description: XKB API common to servers and clients, for CactOS

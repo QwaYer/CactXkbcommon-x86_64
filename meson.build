@@ -1522,3 +1522,54 @@ summary({
 summary({
     'merge-modes': has_merge_modes_tests,
 }, section: 'Tests')
+
+# ==============================================================================
+# Everything above is upstream libxkbcommon; this section is the CactOS
+# deployment path (the Cact addition).  `stage` copies libxkbcommon.so under the
+# *unversioned* soname a consumer records in DT_NEEDED into LocalRepo/lib
+# (→ /usr/lib): cactfs carries no symlinks, so the library is exactly one file,
+# named what ld.so is asked for.  The public headers land in local
+# include/xkbcommon/ (their install subdir, included as <xkbcommon/xkbcommon.h>).
+#
+#   ninja -C build-meson stage
+#   ninja -C build-meson pkg
+
+port_bash = find_program('bash')
+port_python3 = find_program('python3')
+port_src = meson.project_source_root()
+port_build = meson.current_build_dir()
+port_lr_lib = port_src / '..' / 'LocalRepoCactOS-x86_64' / 'lib'
+port_cpkg = port_src / '..' / 'CactPkg-x86_64' / 'tools' / 'cpkg.py'
+port_repo = port_src / 'repo'
+port_pkg_dir = port_src / 'pkg' / 'xkbcommon'
+
+# The build tree's libxkbcommon.so is a symlink to the versioned object; the
+# shipped file is the real one, dereferenced with cp -fL.
+port_so = port_build / 'libxkbcommon.so'
+port_hdrs = files(
+  'include/xkbcommon/xkbcommon.h',
+  'include/xkbcommon/xkbcommon-compat.h',
+  'include/xkbcommon/xkbcommon-compose.h',
+  'include/xkbcommon/xkbcommon-keysyms.h',
+  'include/xkbcommon/xkbcommon-names.h',
+)
+
+run_target('stage',
+  command: [port_bash, '-c',
+            'set -e; D="$1"; SO="$2"; shift 2; ' +
+            'mkdir -p "$D" "$D/include/xkbcommon"; ' +
+            'cp -fL "$SO" "$D/libxkbcommon.so"; ' +
+            'for h in "$@"; do cp -f "$h" "$D/include/xkbcommon/"; done',
+            'bash', port_lr_lib, port_so] + port_hdrs)
+
+run_target('pkg',
+  command: [port_bash, '-c',
+            'set -e; PD="$1"; PY="$2"; CPKG="$3"; REPO="$4"; SO="$5"; shift 5; ' +
+            'P="$PD/payload"; mkdir -p "$REPO"; rm -f "$REPO"/*.cpkg; rm -rf "$P"; ' +
+            'mkdir -p "$P/lib" "$P/include/xkbcommon"; ' +
+            'cp -fL "$SO" "$P/lib/libxkbcommon.so"; ' +
+            'for h in "$@"; do cp -f "$h" "$P/include/xkbcommon/"; done; ' +
+            '"$PY" "$CPKG" build "$PD" --repo "$REPO"; ' +
+            '"$PY" "$CPKG" index "$REPO"',
+            'bash', port_pkg_dir, port_python3.full_path(), port_cpkg,
+            port_repo, port_so] + port_hdrs)

@@ -1,0 +1,8 @@
+# ── CactOS port additions (see UPSTREAM.md) ─────────────────────────────────
+# configure.sh generates the machine file and the linker wrapper; both carry
+# absolute sibling paths.  pkg/*/payload and repo/ are the package build output.
+build-meson/
+cross/x86_64-cact-clang.ini
+build-support/bin/
+pkg/*/payload/
+/repo/
