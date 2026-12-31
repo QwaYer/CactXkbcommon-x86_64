@@ -67,6 +67,7 @@ options=(
   -Denable-tools=false
   -Denable-docs=false
   -Denable-bash-completion=false
+  -Denable-tests=false
 )
 
 setup_mode=""
@@ -79,7 +80,7 @@ meson setup ${setup_mode:+"$setup_mode"} "$root/build-meson" \
 cat <<'EOF'
 
 configure.sh: done.
-  ninja -C build-meson libxkbcommon.so.0.13.2   # just the library (tests build otherwise)
+  ninja -C build-meson                          # the library (tests off: -Denable-tests=false)
   ninja -C build-meson stage                    # libxkbcommon.so + headers into LocalRepo
   ninja -C build-meson pkg                      # repo/libxkbcommon-<ver>.cpkg
 EOF

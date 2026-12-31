@@ -880,6 +880,12 @@ test_configh_data = configuration_data()
 test_configh_data.set_quoted('TEST_XKB_CONFIG_ROOT', meson.current_source_dir()/'test'/'data')
 configure_file(output: 'test-config.h', configuration: test_configh_data)
 
+# Upstream's test suite and benchmarks are host-oriented (they use
+# CLOCK_PROCESS_CPUTIME_ID, llroundl/sqrtl, ...) and do not build against
+# CactLibc; the CactOS port builds only the library, so configure.sh passes
+# -Denable-tests=false.  has_merge_modes_tests is read by the summary below.
+has_merge_modes_tests = false
+if get_option('enable-tests')
 m_dep = cc.find_library('m', required : false)
 # Some tests need to use unexported symbols, so we link them against
 # an internal copy of libxkbcommon with all symbols exposed.
@@ -1386,6 +1392,7 @@ if get_option('enable-x11')
       executable('bench-x11', 'bench/x11.c', dependencies: x11_test_dep),
       env: bench_env,
   )
+endif
 endif
 
 
